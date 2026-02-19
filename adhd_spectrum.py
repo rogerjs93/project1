@@ -1,5 +1,5 @@
 import streamlit as st
-import random, time, os, json, io
+import random, time, os, json, io, base64
 import plotly.graph_objects as go
 
 st.set_page_config(page_title="ADHD Perception Spectrum", page_icon="🧠", layout="wide", initial_sidebar_state="expanded")
@@ -136,17 +136,51 @@ section[data-testid="stSidebar"]{{background:{sb_bg};border-right:1px solid {car
 
 # ── Audio ──
 if audio_on:
-    st.markdown("""<div><script>
-    if(!window._adhd_audio){window._adhd_audio=true;
-    const AC=new(window.AudioContext||window.webkitAudioContext)();
-    function ping(){const o=AC.createOscillator(),g=AC.createGain();
-    o.connect(g);g.connect(AC.destination);o.frequency.value=800+Math.random()*600;
-    o.type=['sine','triangle'][Math.floor(Math.random()*2)];
-    g.gain.setValueAtTime(0.08,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+0.3);
-    o.start();o.stop(AC.currentTime+0.3);}
-    function sched(){ping();setTimeout(sched,2000+Math.random()*5000);}
-    setTimeout(sched,3000);}
-    </script></div>""", unsafe_allow_html=True)
+    audio_path = os.path.join(os.path.dirname(__file__), "freesound_community-city-noise-30537.mp3")
+    audio_b64 = ""
+    if os.path.exists(audio_path):
+        with open(audio_path, "rb") as af:
+            audio_b64 = base64.b64encode(af.read()).decode()
+    beep_interval = max(1500, 5000 - severity * 350)
+    beep_vol = 0.02 + severity * 0.005
+    st.components.v1.html(f"""
+    <div id="audio-ctl" style="text-align:center;padding:8px">
+      <button id="audio-btn" onclick="startAudio()" style="
+        background:linear-gradient(135deg,{accent}33,{accent}11);border:1px solid {accent}44;
+        color:{accent};padding:8px 20px;border-radius:8px;font-family:Inter,sans-serif;
+        font-size:0.85rem;cursor:pointer;transition:all 0.3s">
+        🔊 Click to enable ambient audio
+      </button>
+    </div>
+    <script>
+    function startAudio(){{
+      const btn=document.getElementById('audio-btn');
+      btn.textContent='🔊 Playing...';btn.disabled=true;btn.style.opacity='0.5';
+      const AC=new(window.AudioContext||window.webkitAudioContext)();
+      const b64='{audio_b64}';
+      if(b64){{
+        const raw=atob(b64),arr=new Uint8Array(raw.length);
+        for(let i=0;i<raw.length;i++)arr[i]=raw.charCodeAt(i);
+        AC.decodeAudioData(arr.buffer,function(buf){{
+          const src=AC.createBufferSource(),g=AC.createGain();
+          src.buffer=buf;src.loop=true;src.connect(g);g.connect(AC.destination);
+          g.gain.value=0.25;src.start();
+        }});
+      }}
+      function ping(){{
+        const o=AC.createOscillator(),g=AC.createGain();
+        o.connect(g);g.connect(AC.destination);
+        o.frequency.value=600+Math.random()*500;
+        o.type=['sine','triangle'][Math.floor(Math.random()*2)];
+        g.gain.setValueAtTime({beep_vol},AC.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+0.25);
+        o.start();o.stop(AC.currentTime+0.25);
+      }}
+      function sched(){{ping();setTimeout(sched,{beep_interval}+Math.random()*3000);}}
+      setTimeout(sched,2000);
+    }}
+    </script>
+    """, height=50)
 
 # ── Progress bar ──
 total_mods = 9
