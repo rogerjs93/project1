@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#0a0e1a; color:#e0e0e0; font-family:'Inter',sans-serif; display:flex; height:100vh; }
+#game-panel { flex:1; position:relative; border-right:1px solid rgba(139,92,246,0.2); }
+#type-panel { flex:1; padding:20px; display:flex; flex-direction:column; align-items:center; }
+canvas { width:100%; height:100%; display:block; }
+#word-display { font-size:2rem; font-weight:700; color:#a78bfa; letter-spacing:4px; margin:20px 0; min-height:50px; }
+#type-input { width:80%; padding:12px 16px; font-size:1.1rem; background:rgba(30,40,70,0.6); border:1px solid rgba(139,92,246,0.3);
+  border-radius:8px; color:#e0e0e0; outline:none; text-align:center; font-family:'Inter',sans-serif; }
+#type-input:focus { border-color:#a78bfa; }
+.score-box { display:flex; gap:30px; margin:10px 0; }
+.score-item { text-align:center; }
+.score-item .label { font-size:0.75rem; color:#888; }
+.score-item .val { font-size:1.5rem; font-weight:700; color:#a78bfa; }
+#instructions { font-size:0.8rem; color:#666; margin-top:auto; padding:10px; text-align:center; }
+#feedback { font-size:1rem; min-height:30px; margin:5px 0; }
+.correct { color:#10b981; }
+.wrong { color:#ef4444; }
+h3 { color:#a78bfa; font-size:1rem; margin-bottom:5px; }
+</style>
+</head>
+<body>
+<div id="game-panel"><canvas id="c"></canvas></div>
+<div id="type-panel">
+  <h3>🎯 Type the words!</h3>
+  <div class="score-box">
+    <div class="score-item"><div class="label">FLAPPY SCORE</div><div class="val" id="fscore">0</div></div>
+    <div class="score-item"><div class="label">WORDS TYPED</div><div class="val" id="wscore">0</div></div>
+    <div class="score-item"><div class="label">TIME LEFT</div><div class="val" id="timer">45s</div></div>
+  </div>
+  <div id="word-display">READY</div>
+  <div id="feedback">&nbsp;</div>
+  <input id="type-input" placeholder="Type word here & press Enter" autofocus autocomplete="off">
+  <div id="instructions">
+    <strong>LEFT:</strong> Click to make the bird fly<br>
+    <strong>RIGHT:</strong> Type each word & press Enter<br>
+    Do BOTH at the same time!
+  </div>
+</div>
+<script>
+const words=["dopamine","synapse","cortex","neuron","axon","dendrite","serotonin","hippocampus",
+  "amygdala","cerebellum","prefrontal","temporal","parietal","occipital","stimulus","receptor",
+  "inhibition","plasticity","myelin","glia","thalamus","brainstem","ventricle","sulcus","gyrus"];
+const canvas=document.getElementById('c'), ctx=canvas.getContext('2d');
+const wordEl=document.getElementById('word-display'), feedEl=document.getElementById('feedback');
+const inp=document.getElementById('type-input');
+const fscoreEl=document.getElementById('fscore'), wscoreEl=document.getElementById('wscore');
+const timerEl=document.getElementById('timer');
+let W,H,bird,pipes=[],frame=0,fscore=0,wscore=0,currentWord='',gameOver=false;
+let timeLeft=45,started=false,gameInterval,timerInterval;
+
+function resize(){W=canvas.width=canvas.offsetWidth;H=canvas.height=canvas.offsetHeight;}
+window.addEventListener('resize',resize); resize();
+
+bird={x:W*0.2,y:H/2,vy:0,r:15};
+const GAP=140,PIPE_W=50,PIPE_SPEED=2.5,GRAVITY=0.35,JUMP=-6;
+
+function newPipe(){
+  let gapY=Math.random()*(H-GAP-100)+50;
+  pipes.push({x:W,gapY:gapY,passed:false});
+}
+
+function nextWord(){
+  currentWord=words[Math.floor(Math.random()*words.length)].toUpperCase();
+  wordEl.textContent=currentWord;
+  feedEl.innerHTML='&nbsp;';
+}
+
+function draw(){
+  if(gameOver)return;
+  ctx.fillStyle='#0a0e1a'; ctx.fillRect(0,0,W,H);
+  // Stars
+  if(frame%60===0){for(let i=0;i<3;i++){ctx.fillStyle='rgba(255,255,255,0.3)';ctx.fillRect(Math.random()*W,Math.random()*H,1,1);}}
+  // Pipes
+  ctx.fillStyle='rgba(139,92,246,0.5)';
+  for(let p of pipes){
+    ctx.fillRect(p.x,0,PIPE_W,p.gapY);
+    ctx.fillRect(p.x,p.gapY+GAP,PIPE_W,H-p.gapY-GAP);
+    ctx.fillStyle='rgba(139,92,246,0.7)';
+    ctx.fillRect(p.x-3,p.gapY-4,PIPE_W+6,4);
+    ctx.fillRect(p.x-3,p.gapY+GAP,PIPE_W+6,4);
+    ctx.fillStyle='rgba(139,92,246,0.5)';
+    p.x-=PIPE_SPEED;
+    if(!p.passed&&p.x+PIPE_W<bird.x){p.passed=true;fscore++;fscoreEl.textContent=fscore;}
+  }
+  pipes=pipes.filter(p=>p.x>-PIPE_W);
+  if(frame%90===0)newPipe();
+  // Bird
+  bird.vy+=GRAVITY; bird.y+=bird.vy;
+  if(bird.y<bird.r)bird.y=bird.r;
+  if(bird.y>H-bird.r){bird.y=H-bird.r;bird.vy=0;}
+  // Draw bird
+  ctx.save();ctx.translate(bird.x,bird.y);
+  let angle=Math.min(Math.max(bird.vy*3,-30),45)*Math.PI/180;
+  ctx.rotate(angle);
+  ctx.fillStyle='#a78bfa';ctx.beginPath();ctx.arc(0,0,bird.r,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#e0e0e0';ctx.beginPath();ctx.arc(5,-3,4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#0a0e1a';ctx.beginPath();ctx.arc(6,-3,2,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.moveTo(bird.r,0);ctx.lineTo(bird.r+8,-3);ctx.lineTo(bird.r+8,3);ctx.fill();
+  ctx.restore();
+  // Collision
+  for(let p of pipes){
+    if(bird.x+bird.r>p.x&&bird.x-bird.r<p.x+PIPE_W){
+      if(bird.y-bird.r<p.gapY||bird.y+bird.r>p.gapY+GAP){endGame();return;}
+    }
+  }
+  frame++;
+}
+
+function endGame(){
+  gameOver=true;clearInterval(gameInterval);clearInterval(timerInterval);
+  ctx.fillStyle='rgba(0,0,0,0.7)';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#a78bfa';ctx.font='bold 28px Inter';ctx.textAlign='center';
+  ctx.fillText('TIME UP!',W/2,H/2-20);
+  ctx.fillStyle='#e0e0e0';ctx.font='18px Inter';
+  ctx.fillText('Pipes: '+fscore+' | Words: '+wscore,W/2,H/2+20);
+  wordEl.textContent='DONE!';
+  inp.disabled=true;
+  // Post results to parent
+  try{window.parent.postMessage({flappy:fscore,words:wscore},'*');}catch(e){}
+}
+
+function startGame(){
+  if(started)return; started=true;
+  nextWord();
+  gameInterval=setInterval(()=>{draw();},1000/60);
+  timerInterval=setInterval(()=>{
+    timeLeft--;timerEl.textContent=timeLeft+'s';
+    if(timeLeft<=0)endGame();
+  },1000);
+}
+
+canvas.addEventListener('mousedown',e=>{e.preventDefault();startGame();bird.vy=JUMP;});
+canvas.addEventListener('touchstart',e=>{e.preventDefault();startGame();bird.vy=JUMP;});
+
+inp.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){
+    startGame();
+    let val=inp.value.trim().toUpperCase();
+    if(val===currentWord){wscore++;wscoreEl.textContent=wscore;feedEl.innerHTML='<span class="correct">✓ Correct!</span>';nextWord();}
+    else{feedEl.innerHTML='<span class="wrong">✗ Try: '+currentWord+'</span>';nextWord();}
+    inp.value='';
+  }
+});
+
+// Draw initial state
+ctx.fillStyle='#0a0e1a';ctx.fillRect(0,0,W,H);
+ctx.fillStyle='#a78bfa';ctx.font='bold 22px Inter';ctx.textAlign='center';
+ctx.fillText('Click here to start!',W/2,H/2);
+</script>
+</body>
+</html>
